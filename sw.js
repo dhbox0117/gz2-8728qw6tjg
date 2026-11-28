@@ -1,5 +1,5 @@
 // 離線快取：首次上線開啟即快取全部檔案，之後可完全離線使用
-const CACHE = 'gz2-9bd77e7a';
+const CACHE = 'gz2-e0bac3f1';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
