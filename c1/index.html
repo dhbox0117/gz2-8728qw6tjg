@@ -770,7 +770,7 @@ VIEWS.session = () => {
     <div class="row"><b style="font-size:.95rem">${h(ss.title)}</b><span class="tag t">${modeName}</span><span class="sp"></span>
       <span class="mut">${ss.idx + 1} / ${n}｜${isStudy(ss.mode) ? '已看 ' + answered : '答對 ' + right + '/' + answered}</span>
       ${TTS.ok ? `<button class="btn sm ${TTS.on ? 'p' : ''}" id="ttsBtn" onclick="ttsToggle()">${TTS.on ? '⏹ 停止朗讀' : '🔊 聽題'}</button>` : ''}<button class="btn sm" onclick="toggleSheet()">🗂 題卡</button><button class="btn sm" onclick="endSession()">結束</button></div>
-    ${TTS.on ? `<div class="ttsbar"><span id="ttsState">🔊 朗讀中…</span><span class="sp"></span><span class="mut">語速</span><select onchange="S.settings.ttsRate=+this.value;save()">${[0.8, 1, 1.2, 1.5].map(v => `<option value="${v}" ${S.settings.ttsRate === v ? 'selected' : ''}>${v}x</option>`).join('')}</select><label class="ck"><input type="checkbox" ${S.settings.ttsOpts ? 'checked' : ''} onchange="S.settings.ttsOpts=this.checked;save()">唸選項</label><label class="ck"><input type="checkbox" ${S.settings.ttsOnlyAns ? 'checked' : ''} onchange="S.settings.ttsOnlyAns=this.checked;save()">只唸正解</label><span class="mut">停頓</span><input type="number" min="0" max="100" inputmode="numeric" value="${S.settings.ttsGap}" style="width:64px" onchange="ttsSetGap(this.value,1)"><span class="mut">秒</span><label class="ck"><input type="checkbox" ${S.settings.ttsEx ? 'checked' : ''} onchange="S.settings.ttsEx=this.checked;save()">唸詳解</label><label class="ck"><input type="checkbox" ${S.settings.ttsAuto ? 'checked' : ''} onchange="S.settings.ttsAuto=this.checked;save()">自動下一題</label></div>` : ''}
+    ${TTS.on ? `<div class="ttsbar"><span id="ttsState">🔊 朗讀中…</span><span class="sp"></span><span class="mut">語速</span><select onchange="S.settings.ttsRate=+this.value;save()">${[0.8, 1, 1.2, 1.5].map(v => `<option value="${v}" ${S.settings.ttsRate === v ? 'selected' : ''}>${v}x</option>`).join('')}</select><select onchange="ttsSetMode(this.value,1)">${TTSMODES.map(([k, t]) => `<option value="${k}" ${ttsMode() === k ? 'selected' : ''}>${t}</option>`).join('')}</select><span class="mut">停頓</span><input type="number" min="0" max="100" inputmode="numeric" value="${S.settings.ttsGap}" style="width:64px" onchange="ttsSetGap(this.value,1)"><span class="mut">秒</span><label class="ck"><input type="checkbox" ${S.settings.ttsEx ? 'checked' : ''} onchange="S.settings.ttsEx=this.checked;save()">唸詳解</label><label class="ck"><input type="checkbox" ${S.settings.ttsAuto ? 'checked' : ''} onchange="S.settings.ttsAuto=this.checked;save()">自動下一題</label></div>` : ''}
     <div class="bar" style="margin-top:8px"><i style="width:${pct(ss.idx + 1, n)}%"></i></div>
     <div id="sheet" class="card" style="display:none;margin-top:8px;max-height:40vh;overflow:auto"><div class="sheet">${ss.ids.map((x, i) => {
       const a = ss.ans[x]; let c = '';
@@ -1131,9 +1131,9 @@ VIEWS.settings = () => {
     <p class="mut">作答頁按「🔊 聽題」：唸題目（與選項）→ 停頓 → 唸答案 → 自動下一題。可邊開車、邊走路聽。</p>
     <div class="fl">語速</div><div class="seg">${[0.8, 1, 1.2, 1.5].map(v => `<button class="${st.ttsRate === v ? 'on' : ''}" onclick="S.settings.ttsRate=${v};save();render()">${v}x</button>`).join('')}</div>
     <div class="fl">題目唸完後，停頓幾秒再唸答案（0～100 秒，0＝直接唸答案）</div><div class="row"><input type="number" min="0" max="100" step="1" inputmode="numeric" value="${st.ttsGap}" style="width:90px" onchange="ttsSetGap(this.value)"><span class="mut">秒</span><div class="seg">${[0, 2, 5, 10, 30, 60].map(v => `<button class="${st.ttsGap === v ? 'on' : ''}" onclick="ttsSetGap(${v})">${v}</button>`).join('')}</div></div>
+    <div class="fl">朗讀內容</div><div class="seg">${TTSMODES.map(([k, t]) => `<button class="${ttsMode() === k ? 'on' : ''}" onclick="ttsSetMode('${k}')">${t}</button>`).join('')}</div>
+    <div class="mut" style="margin-top:4px">${{ full: '例：題目 → A、B、C、D 四個選項 → 「答案是 D。500 元」', optAns: '例：題目 → A、B、C、D 四個選項 → 「500 元」', ans: '例：題目 → 「500 元」（不唸選項，最快）' }[ttsMode()]}</div>
     <div class="row" style="margin-top:12px">
-      <label class="ck"><input type="checkbox" ${st.ttsOpts ? 'checked' : ''} onchange="S.settings.ttsOpts=this.checked;save()">唸出四個選項</label>
-      <label class="ck"><input type="checkbox" ${st.ttsOnlyAns ? 'checked' : ''} onchange="S.settings.ttsOnlyAns=this.checked;save()">只唸題目＋正解內容（不唸四個選項與「答案是 B」）</label>
       <label class="ck"><input type="checkbox" ${st.ttsEx ? 'checked' : ''} onchange="S.settings.ttsEx=this.checked;save()">答案後唸詳解（解析段）</label>
       <label class="ck"><input type="checkbox" ${st.ttsAuto ? 'checked' : ''} onchange="S.settings.ttsAuto=this.checked;save()">自動接下一題</label></div>
     ${TTS.ok ? `<div class="fl">朗讀聲音（⭐＝較接近真人）</div><div class="row"><select style="max-width:100%;flex:1" onchange="S.settings.ttsVoice=this.value;save();ttsPickVoice();render()">${TTS.voices.length ? TTS.voices.map(v => `<option value="${h(v.voiceURI)}" ${TTS.voice === v ? 'selected' : ''}>${h(ttsLabel(v))}</option>`).join('') : '<option>系統預設中文語音</option>'}</select><button class="btn sm" onclick="ttsTest()">▶ 試聽</button></div><div class="mut" style="margin-top:8px">${ttsTip()}</div>` : '<div class="mut" style="margin-top:8px;color:var(--bad)">此瀏覽器不支援語音朗讀</div>'}
@@ -1281,14 +1281,14 @@ async function ttsPlay() {
   // 1) 題目（含題組情境、選項）
   ttsState('🔊 朗讀題目…');
   let t = `第${ss.idx + 1}題。` + (q.cx ? '題組情境：' + q.cx + '。' : '') + q.st;
-  if (S.settings.ttsOpts && !S.settings.ttsOnlyAns) t += '。' + perm.map((L, i) => `${L4[i]}，${q.o[L4.indexOf(L)]}`).join('。');
+  if (ttsMode() !== 'ans') t += '。' + perm.map((L, i) => `${L4[i]}，${q.o[L4.indexOf(L)]}`).join('。');
   await ttsSay(t, tok); if (tok !== TTS.tok) return;
   // 2) 間隔
   const gap = Math.max(0, Math.min(100, +S.settings.ttsGap || 0));
   if (gap) { ttsState(`⏳ ${gap} 秒後公布答案…`); await ttsWait(gap, tok); if (tok !== TTS.tok) return; }
   // 3) 答案（同步在畫面標示正解，不計入作答紀錄）
   const ansTxt = q.a.split('').map(L => q.o[L4.indexOf(L)]).join('；');
-  const disp = q.fr ? '本題送分' : S.settings.ttsOnlyAns ? ansTxt : '答案是 ' + q.a.split('').map(L => L4[perm.indexOf(L)]).sort().join('、') + '。' + ansTxt;
+  const disp = q.fr ? '本題送分' : ttsMode() !== 'full' ? ansTxt : '答案是 ' + q.a.split('').map(L => L4[perm.indexOf(L)]).sort().join('、') + '。' + ansTxt;
   document.querySelectorAll(`.op[data-q="${id}"]`).forEach(b => { if (!q.fr && q.a.includes(b.dataset.l)) b.classList.add('ok'); });
   if (ss.mode === 'flash' && !ss.flip) { ss.flip = true; render(); }
   ttsState('✅ 朗讀答案…');
@@ -1306,6 +1306,9 @@ async function ttsPlay() {
     ss.idx++; ss.flip = false; save(); render(); window.scrollTo(0, 0); ttsPlay();
   } else ttsState('⏸ 已唸完，滑動或按「下一題」繼續');
 }
+const TTSMODES = [['full', '題目＋選項＋答案（含代號）'], ['optAns', '題目＋選項＋正解'], ['ans', '題目＋正解']];
+function ttsMode() { const s = S.settings; return TTSMODES.some(m => m[0] === s.ttsMode) ? s.ttsMode : (s.ttsOnlyAns || s.ttsOpts === false) ? 'ans' : 'full'; }
+function ttsSetMode(m, keep) { S.settings.ttsMode = m; save(); if (!keep) render(); else toast('朗讀：' + TTSMODES.find(x => x[0] === m)[1]); }
 function ttsSetGap(v, keep) { S.settings.ttsGap = Math.max(0, Math.min(100, Math.round(+v || 0))); save(); if (!keep) render(); else toast('停頓 ' + S.settings.ttsGap + ' 秒'); }
 function ttsStop() { TTS.on = false; TTS.tok++; try { speechSynthesis.cancel(); } catch (e) {} if (view === 'session') render(); }
 function ttsToggle() {
