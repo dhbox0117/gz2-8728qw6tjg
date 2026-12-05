@@ -1135,7 +1135,7 @@ VIEWS.settings = () => {
       <label class="ck"><input type="checkbox" ${st.ttsOpts ? 'checked' : ''} onchange="S.settings.ttsOpts=this.checked;save()">唸出四個選項</label>
       <label class="ck"><input type="checkbox" ${st.ttsEx ? 'checked' : ''} onchange="S.settings.ttsEx=this.checked;save()">答案後唸詳解（解析段）</label>
       <label class="ck"><input type="checkbox" ${st.ttsAuto ? 'checked' : ''} onchange="S.settings.ttsAuto=this.checked;save()">自動接下一題</label></div>
-    ${TTS.ok ? `<div class="mut" style="margin-top:8px">使用語音：${TTS.voice ? h(TTS.voice.name + '（' + TTS.voice.lang + '）') : '系統預設中文語音'}</div>` : '<div class="mut" style="margin-top:8px;color:var(--bad)">此瀏覽器不支援語音朗讀</div>'}
+    ${TTS.ok ? `<div class="fl">朗讀聲音（⭐＝較接近真人）</div><div class="row"><select style="max-width:100%;flex:1" onchange="S.settings.ttsVoice=this.value;save();ttsPickVoice();render()">${TTS.voices.length ? TTS.voices.map(v => `<option value="${h(v.voiceURI)}" ${TTS.voice === v ? 'selected' : ''}>${h(ttsLabel(v))}</option>`).join('') : '<option>系統預設中文語音</option>'}</select><button class="btn sm" onclick="ttsTest()">▶ 試聽</button></div><div class="mut" style="margin-top:8px">${ttsTip()}</div>` : '<div class="mut" style="margin-top:8px;color:var(--bad)">此瀏覽器不支援語音朗讀</div>'}
   </div>
   <div class="card"><h3>模擬考</h3>
     <div class="fl">考試時間（分鐘）</div><input type="number" min="5" max="300" value="${st.mockMin}" onchange="S.settings.mockMin=Math.max(5,+this.value||60);save()">
@@ -1215,13 +1215,36 @@ function resetProgress(all) {
 VIEWS.more = () => `<h2 class="pg">☰ 更多功能</h2><div class="grid g2">${NAV.filter(n => !['home', 'practice', 'mock', 'wrong'].includes(n[0])).map(([k, ic, t]) => `<button class="btn lg" style="justify-content:flex-start" onclick="go('${k}')">${ic} ${t}${k === 'review' && dueIds().length ? `<span class="tag r" style="margin-left:auto">${dueIds().length}</span>` : ''}</button>`).join('')}</div>`;
 
 /* ================= 語音播報（題目→間隔→答案） ================= */
-const TTS = { ok: 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window, on: false, tok: 0, voice: null };
+const TTS = { ok: 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window, on: false, tok: 0, voice: null, voices: [] };
+// 語音評分：台灣中文優先；雲端自然語音（Edge 曉臻／雲哲）、高品質／增強版（iPhone 美佳）、Google 語音較接近真人
+function ttsScore(v) {
+  const n = v.name + ' ' + (v.voiceURI || ''); let s;
+  if (/zh[-_]TW/i.test(v.lang)) s = 50; else if (/zh[-_](HK|Hant)/i.test(v.lang)) s = 20; else if (/^(zh|cmn)/i.test(v.lang)) s = 10; else return -1;
+  if (/Natural|Neural|Online/i.test(n)) s += 40;
+  if (/premium|enhanced|高品質|增強|Siri/i.test(n)) s += 35;
+  if (/Google/i.test(n)) s += 25;
+  if (/compact|eloquence|Hanhan|Zhiwei|Yating/i.test(n)) s -= 5;
+  return s;
+}
 function ttsPickVoice() {
   if (!TTS.ok) return;
-  const vs = speechSynthesis.getVoices();
-  TTS.voice = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /zh[-_](HK|Hant)/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null;
+  const vs = speechSynthesis.getVoices().filter(v => ttsScore(v) >= 0).sort((a, b) => ttsScore(b) - ttsScore(a));
+  TTS.voices = vs;
+  const want = S.settings.ttsVoice;
+  TTS.voice = (want && vs.find(v => v.voiceURI === want)) || vs[0] || null;
 }
-if (TTS.ok) { ttsPickVoice(); speechSynthesis.onvoiceschanged = ttsPickVoice; }
+const ttsGood = v => v && ttsScore(v) >= 75;
+function ttsLabel(v) { return (ttsGood(v) ? '⭐ ' : '') + v.name.replace(/^Microsoft /, '').replace(/ - .*$/, '') + '（' + v.lang + '）'; }
+function ttsTip() {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+  if (ttsGood(TTS.voice)) return '✅ 目前已使用較接近真人的語音。' + (/Online|Natural/i.test(TTS.voice.name) ? '（此為雲端自然語音，需要網路；離線時會自動改用本機語音）' : '');
+  if (ios) return '想要更自然的聲音：iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音 → 中文（台灣）」，下載「美佳（高品質）」，下載後回到本頁重新選擇聲音。';
+  if (/Android/.test(ua)) return '想要更自然的聲音：Android「設定 → 系統 → 語言 → 文字轉語音輸出」，引擎選 Google，安裝「中文（台灣）」語音資料後回到本頁重新選擇。';
+  if (/Edg\//.test(ua)) return '請在上方選擇「⭐ HsiaoChen Online (Natural)」或「⭐ YunJhe Online (Natural)」（需要網路）。';
+  return '想要最接近真人的聲音：改用 <b>Microsoft Edge</b> 瀏覽器開啟本網頁，選「⭐ 曉臻 HsiaoChen（Natural）」自然語音（需要網路）。Chrome 可選「⭐ Google 國語（臺灣）」。';
+}
+function ttsTest() { if (!TTS.ok) return; TTS.on = false; speechSynthesis.cancel(); ttsSay('您好，這是工地主任複習系統的朗讀聲音。第一題：施工測量必須遵循的原則為何？', ++TTS.tok); }
+if (TTS.ok) { ttsPickVoice(); speechSynthesis.onvoiceschanged = () => { ttsPickVoice(); if (view === 'settings') render(); }; }
 // 朗讀前整理文字：括號空格唸成「空格」、去除多餘符號
 function ttsClean(t) {
   return String(t || '').replace(/[（(]\s*[？?]?\s*[)）]/g, '空格').replace(/[_＿]{2,}/g, '空格').replace(/【(.+?)】/g, '$1：')
