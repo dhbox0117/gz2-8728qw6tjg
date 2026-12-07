@@ -1131,6 +1131,8 @@ VIEWS.settings = () => {
     <p class="mut">作答頁按「🔊 聽題」：唸題目（與選項）→ 停頓 → 唸答案 → 自動下一題。可邊開車、邊走路聽。</p>
     <div class="fl">語速</div><div class="seg">${[0.8, 1, 1.2, 1.5].map(v => `<button class="${st.ttsRate === v ? 'on' : ''}" onclick="S.settings.ttsRate=${v};save();render()">${v}x</button>`).join('')}</div>
     <div class="fl">題目唸完後，停頓幾秒再唸答案（0～100 秒，0＝直接唸答案）</div><div class="row"><input type="number" min="0" max="100" step="1" inputmode="numeric" value="${st.ttsGap}" style="width:90px" onchange="ttsSetGap(this.value)"><span class="mut">秒</span><div class="seg">${[0, 2, 5, 10, 30, 60].map(v => `<button class="${st.ttsGap === v ? 'on' : ''}" onclick="ttsSetGap(${v})">${v}</button>`).join('')}</div></div>
+    <div class="fl">朗讀風格</div><div class="seg">${TTSSTYLES.map(([k, t]) => `<button class="${ttsStyle() === k ? 'on' : ''}" onclick="ttsSetStyle('${k}')">${t}</button>`).join('')}</div>
+    <div class="mut" style="margin-top:4px">英文縮寫逐字母唸（SD420W 唸「S D 420 W」）、單位轉中文（kgf/cm2 唸「公斤每平方公分」），括號內的英文原文略過不唸。</div>
     <div class="fl">朗讀內容</div><div class="seg">${TTSMODES.map(([k, t]) => `<button class="${ttsMode() === k ? 'on' : ''}" onclick="ttsSetMode('${k}')">${t}</button>`).join('')}</div>
     <div class="mut" style="margin-top:4px">${{ full: '例：題目 → A、B、C、D 四個選項 → 「答案是 D。500 元」', optAns: '例：題目 → A、B、C、D 四個選項 → 「500 元」', ans: '例：題目 → 「D，500 元」（不唸其他選項，最快）' }[ttsMode()]}</div>
     <div class="row" style="margin-top:12px">
@@ -1244,12 +1246,61 @@ function ttsTip() {
   if (/Edg\//.test(ua)) return '請在上方選擇「⭐ HsiaoChen Online (Natural)」或「⭐ YunJhe Online (Natural)」（需要網路）。';
   return '想要最接近真人的聲音：改用 <b>Microsoft Edge</b> 瀏覽器開啟本網頁，選「⭐ 曉臻 HsiaoChen（Natural）」自然語音（需要網路）。Chrome 可選「⭐ Google 國語（臺灣）」。';
 }
-function ttsTest() { if (!TTS.ok) return; TTS.on = false; speechSynthesis.cancel(); ttsSay('您好，這是工地主任複習系統的朗讀聲音。第一題：施工測量必須遵循的原則為何？', ++TTS.tok); }
+function ttsTest() { if (!TTS.ok) return; TTS.on = false; speechSynthesis.cancel(); (async t => { await ttsSay('您好，這是工地主任複習系統的朗讀聲音。', t, TTSP.q); await ttsWait(.4, t); await ttsSay('依 CNS 560 規定，SD420W 鋼筋的降伏強度至少為多少 N/mm2？', t, TTSP.q); await ttsWait(.5, t); await ttsSay('答案是 C，420 N/mm2。', t, TTSP.ans); })(++TTS.tok); }
 if (TTS.ok) { ttsPickVoice(); speechSynthesis.onvoiceschanged = () => { ttsPickVoice(); if (view === 'settings') render(); }; }
 // 朗讀前整理文字：括號空格唸成「空格」、去除多餘符號
+// 朗讀前文字轉換：單位→中文、英文縮寫／編號逐字母唸、括號內英文原文略過、希臘字母→中文
+const TTS_UNITS = [
+  ['kgf/cm2|kgf/cm²|kg/cm2|kg/cm²', '公斤每平方公分'], ['N/mm2|N/mm²', '牛頓每平方公釐'], ['kgf/m3|kgf/m³|kg/m3|kg/m³', '公斤每立方公尺'],
+  ['kN/m3|kN/m³', '千牛頓每立方公尺'], ['t/m3|t/m³', '公噸每立方公尺'], ['g/cm3|g/cm³', '公克每立方公分'], ['kg/m2|kg/m²', '公斤每平方公尺'],
+  ['cm2/g|cm²/g', '平方公分每公克'], ['cm2/kg|cm²/kg', '平方公分每公斤'], ['kg/cm', '公斤每公分'], ['t-m', '公噸米'], ['N-m', '牛頓米'],
+  ['m/min', '公尺每分鐘'], ['m/sec|m/s', '公尺每秒'], ['cm/sec|cm/s', '公分每秒'], ['cm/min', '公分每分鐘'], ['mm/min', '公釐每分鐘'],
+  ['mm/hr|mm/h', '公釐每小時'], ['km/hr|km/h', '公里每小時'],
+  ['mm2|mm²', '平方公釐'], ['cm2|cm²', '平方公分'], ['m2|m²', '平方公尺'], ['cm3|cm³', '立方公分'], ['m3|m³', '立方公尺'], ['in2', '平方英吋'],
+  ['mm', '公釐'], ['cm', '公分'], ['μm|µm', '微米'], ['km', '公里'], ['m', '公尺'],
+  ['kgf', '公斤力'], ['kg', '公斤'], ['g', '公克'], ['t', '公噸'], ['kN', '千牛頓'], ['N', '牛頓'],
+  ['MPa', '百萬帕'], ['kPa', '千帕'], ['psi', '磅每平方英吋'], ['ksi', '千磅每平方英吋'],
+  ['kV|KV', '千伏'], ['kW|KW', '千瓦'], ['kA|KA', '千安培'], ['MΩ', '百萬歐姆'], ['Ω', '歐姆'], ['Hz', '赫茲'], ['V', '伏特'], ['W', '瓦'], ['A', '安培'],
+  ['sec', '秒'], ['min', '分鐘'], ['hr', '小時'], ['L', '公升'],
+];
+const TTS_UNIT_RE = new RegExp('(?<![A-Za-z0-9.])(\\d[\\d,]*(?:\\.\\d+)?)\\s*(' + TTS_UNITS.map(u => u[0]).join('|').replace(/[.*+?^${}()[\]\\]/g, m => m === '|' ? m : '\\' + m).replace(/\\\|/g, '|') + ')(?![A-Za-z0-9²³])', 'g');
+const TTS_UNIT_MAP = {}; TTS_UNITS.forEach(([k, v]) => k.split('|').forEach(x => TTS_UNIT_MAP[x] = v));
+const TTS_GREEK = { α: '阿法', β: '貝塔', γ: '伽瑪', δ: '德爾塔', Δ: '德爾塔', ε: '艾普西隆', θ: '西塔', λ: '拉姆達', μ: '謬', π: '派', ρ: '柔', σ: '西格瑪', Σ: '總和', τ: '濤', φ: '斐', ψ: '普西', ω: '歐米茄', Ω: '歐姆' };
+const TTS_WORDS = { 'ON/OFF': '開、關', 'pH': 'P H' };
+const TTS_UNIT_SOLO = new RegExp('(?<![A-Za-z0-9])(' + TTS_UNITS.map(u => u[0]).join('|').split('|').filter(x => x.length >= 2 && !/^(min|hr|sec|KA|KV|KW)$/.test(x)).sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()[\]\\\/]/g, '\\$&')).join('|') + ')(?![A-Za-z0-9²³])', 'g');
+function ttsEn(t) {
+  t = String(t || '').replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));   // 全形英數轉半形
+  // 1) 中文詞後面括號內的英文原文（如 馬歇爾(Marshall)）略過不唸
+  t = t.replace(/([㐀-鿿])\s*[（(]\s*([A-Za-z][A-Za-z .,'&\-]*[A-Za-z.])\s*[)）]/g, (m, c, e) => /[a-z]/.test(e) && e.replace(/[^A-Za-z]/g, '').length >= 4 ? c : m);
+  for (const k in TTS_WORDS) t = t.split(k).join(TTS_WORDS[k]);
+  // 2) 斜線前後空白、羅馬數字、Type、溫度、乘號、單位
+  t = t.replace(/([A-Za-z0-9²³])\s*[\/／]\s*(?=[A-Za-z])/g, '$1/');
+  t = t.replace(/[ⅠⅡⅢⅣⅤⅥ]/g, c => '一二三四五六'['ⅠⅡⅢⅣⅤⅥ'.indexOf(c)]).replace(/Type\s*([一二三四五六])/gi, '第$1型');
+  t = t.replace(/([A-Za-z])\s*[´’′']/g, '$1 撇');
+  t = t.replace(/(-?\d[\d.]*)\s*[~～]\s*(-?\d[\d.]*)\s*°\s*C\b/g, '攝氏$1至$2度');
+  t = t.replace(/(-?\d[\d.]*)\s*°\s*C\b/g, '攝氏$1度').replace(/(\d)\s*°/g, '$1度');
+  t = t.replace(/(\d[\d.]*\s*(?:mm|cm|m)?)\s*[xX×]\s*(?=\d)/g, '$1乘');
+  t = t.replace(TTS_UNIT_RE, (m, n, u, i, all) => /^[AVWLtNg]$/.test(u) && /[\u3400-\u9fff]/.test(all[i + m.length] || '') ? m : n + TTS_UNIT_MAP[u]);
+  t = t.replace(/(多少|若干|幾)\s*([A-Za-z][A-Za-z0-9\/²³]*)/g, (m, a, u) => TTS_UNIT_MAP[u] ? a + TTS_UNIT_MAP[u] : m);
+  t = t.replace(TTS_UNIT_SOLO, u => TTS_UNIT_MAP[u]);
+  t = t.replace(/(\d[\d,]*(?:\.\d+)?)\s*[%％]/g, '百分之$1');
+  t = t.replace(/\s*(>=|≧|≥)\s*/g, '大於等於').replace(/\s*(<=|≦|≤)\s*/g, '小於等於').replace(/\s*>\s*/g, '大於').replace(/\s*<\s*/g, '小於')
+       .replace(/\s*[=＝]\s*/g, '等於').replace(/±/g, '正負').replace(/(\d)\s*[~～]\s*(?=\d)/g, '$1至');
+  // 3) 斜線、連字號
+  t = t.replace(/\b([A-D](?:\/[A-D])+)\b/g, m => m.split('/').join('、'));
+  t = t.replace(/([A-Za-z][A-Za-z0-9]*)\/([A-Za-z][A-Za-z0-9]*)/g, (m, a, b) => a.length <= 2 && b.length <= 2 ? a + ' 比 ' + b : a + '、' + b);
+  t = t.replace(/([A-Za-z])-(?=[A-Za-z0-9])/g, '$1 ').replace(/(\d)-(?=[A-Za-z])/g, '$1 ');
+  // 4) 希臘字母
+  t = t.replace(/[αβγδΔεθλμπρσΣτφψωΩ]/g, c => ' ' + TTS_GREEK[c] + ' ');
+  // 5) 英文字母一律逐字母唸（SD420W → S D 420 W；ASTM → A S T M）
+  t = t.replace(/[A-Za-z]+[A-Za-z0-9.]*/g, w => ' ' + w.replace(/\.(?=[A-Za-z]|$)/g, '').replace(/([A-Za-z])(?=[A-Za-z0-9])|(\d)(?=[A-Za-z])/g, '$1$2 ').toUpperCase() + ' ');
+  return t.replace(/ {2,}/g, ' ').replace(/ ([，。、；：！？）」])/g, '$1').replace(/([（「]) /g, '$1').trim();
+}
 function ttsClean(t) {
-  return String(t || '').replace(/[（(]\s*[？?]?\s*[)）]/g, '空格').replace(/[_＿]{2,}/g, '空格').replace(/【(.+?)】/g, '$1：')
-    .replace(/[※＊*#]/g, '').replace(/\s+/g, ' ').trim();
+  t = String(t || '').replace(/[（(]\s*[？?]?\s*[)）]/g, '空格').replace(/[_＿]{2,}/g, '空格').replace(/【(.+?)】/g, '$1：')
+    .replace(/[※＊*#]/g, '').replace(/\s+/g, ' ')
+    .replace(/([\u3400-\u9fff，。、；：？！（）「」])\s+(?=[\u3400-\u9fff，。、；：？！（）「」])/g, '$1');   // 去除題目斷行留下的空白，唸起來不卡頓
+  return ttsEn(t).trim();
 }
 // 長句切段（iOS 一次唸太長會卡住）
 function ttsChunks(t) {
@@ -1258,14 +1309,14 @@ function ttsChunks(t) {
   if (buf.trim()) out.push(buf);
   return out.flatMap(x => x.length > 160 ? x.match(/.{1,120}(，|、|$)/g) || [x] : [x]);
 }
-function ttsSay(text, tok) {
+function ttsSay(text, tok, o) {
   return new Promise(res => {
     const parts = ttsChunks(ttsClean(text));
     const next = i => {
       if (tok !== TTS.tok || i >= parts.length) return res();
       const u = new SpeechSynthesisUtterance(parts[i]);
       u.lang = TTS.voice ? TTS.voice.lang : 'zh-TW'; if (TTS.voice) u.voice = TTS.voice;
-      u.rate = S.settings.ttsRate || 1;
+      u.rate = Math.max(.5, Math.min(2, (S.settings.ttsRate || 1) * (o && o.rate || 1))); u.pitch = o && o.pitch || 1;
       u.onend = () => next(i + 1); u.onerror = () => next(i + 1);
       speechSynthesis.speak(u);
     };
@@ -1280,9 +1331,13 @@ async function ttsPlay() {
   const tok = ++TTS.tok, id = ss.ids[ss.idx], q = QM[id], perm = ss.perm[id] || L4;
   // 1) 題目（含題組情境、選項）
   ttsState('🔊 朗讀題目…');
-  let t = `第${ss.idx + 1}題。` + (q.cx ? '題組情境：' + q.cx + '。' : '') + q.st;
-  if (ttsMode() !== 'ans') t += '。' + perm.map((L, i) => `${L4[i]}，${q.o[L4.indexOf(L)]}`).join('。');
-  await ttsSay(t, tok); if (tok !== TTS.tok) return;
+  const segs = [[`第${ss.idx + 1}題`, 'num']];
+  if (q.cx) segs.push(['題組情境。' + q.cx, 'cx']);
+  segs.push([q.st, 'q']);
+  if (ttsMode() !== 'ans') perm.forEach((L, i) => segs.push([`${L4[i]}，${q.o[L4.indexOf(L)]}`, 'opt']));
+  if (ttsStyle() === 'grace') {   // 優雅：分段唸、段落間自然停頓
+    for (const [s, k] of segs) { await ttsSay(s, tok, TTSP[k]); if (tok !== TTS.tok) return; await ttsWait(TTSP[k].after, tok); if (tok !== TTS.tok) return; }
+  } else { await ttsSay(segs.map(x => x[0]).join('。'), tok); if (tok !== TTS.tok) return; }
   // 2) 間隔
   const gap = Math.max(0, Math.min(100, +S.settings.ttsGap || 0));
   if (gap) { ttsState(`⏳ ${gap} 秒後公布答案…`); await ttsWait(gap, tok); if (tok !== TTS.tok) return; }
@@ -1292,11 +1347,11 @@ async function ttsPlay() {
   document.querySelectorAll(`.op[data-q="${id}"]`).forEach(b => { if (!q.fr && q.a.includes(b.dataset.l)) b.classList.add('ok'); });
   if (ss.mode === 'flash' && !ss.flip) { ss.flip = true; render(); }
   ttsState('✅ 朗讀答案…');
-  await ttsSay(disp, tok); if (tok !== TTS.tok) return;
+  await ttsSay(disp, tok, ttsStyle() === 'grace' ? TTSP.ans : null); if (tok !== TTS.tok) return;
   // 4) 詳解（選用：只唸【解析】段）
   if (S.settings.ttsEx) {
     const ex = exOf(q), m = ex.match(/【解析】([^\n]*)/);
-    if (m) { ttsState('📖 朗讀詳解…'); await ttsSay('解析：' + m[1], tok); if (tok !== TTS.tok) return; }
+    if (m) { ttsState('📖 朗讀詳解…'); await ttsWait(ttsStyle() === 'grace' ? .5 : 0, tok); await ttsSay('解析。' + m[1], tok, ttsStyle() === 'grace' ? TTSP.ex : null); if (tok !== TTS.tok) return; }
   }
   // 5) 自動下一題
   if (S.settings.ttsAuto && ss.idx < ss.ids.length - 1) {
@@ -1306,6 +1361,12 @@ async function ttsPlay() {
     ss.idx++; ss.flip = false; save(); render(); window.scrollTo(0, 0); ttsPlay();
   } else ttsState('⏸ 已唸完，滑動或按「下一題」繼續');
 }
+// 朗讀風格：每段的音調（pitch）、語速倍率（rate）、唸完後停頓秒數（after）
+const TTSP = { num: { pitch: 1.04, rate: 1, after: .3 }, cx: { pitch: 1, rate: .95, after: .6 }, q: { pitch: 1, rate: .95, after: .6 },
+  opt: { pitch: 1.02, rate: 1, after: .35 }, ans: { pitch: 1.1, rate: .9, after: 0 }, ex: { pitch: 1, rate: .95, after: 0 } };
+const TTSSTYLES = [['grace', '優雅（自然停頓、答案加重語氣）'], ['plain', '標準（連續快唸）']];
+function ttsStyle() { return S.settings.ttsStyle === 'plain' ? 'plain' : 'grace'; }
+function ttsSetStyle(v) { S.settings.ttsStyle = v; save(); render(); }
 const TTSMODES = [['full', '題目＋選項＋答案（含代號）'], ['optAns', '題目＋選項＋正解'], ['ans', '題目＋正解']];
 function ttsMode() { const s = S.settings; return TTSMODES.some(m => m[0] === s.ttsMode) ? s.ttsMode : (s.ttsOnlyAns || s.ttsOpts === false) ? 'ans' : 'full'; }
 function ttsSetMode(m, keep) { S.settings.ttsMode = m; save(); if (!keep) render(); else toast('朗讀：' + TTSMODES.find(x => x[0] === m)[1]); }
