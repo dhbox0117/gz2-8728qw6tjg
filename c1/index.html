@@ -1131,7 +1131,7 @@ VIEWS.settings = () => {
     <p class="mut">作答頁按「🔊 聽題」：唸題目（與選項）→ 停頓 → 唸答案 → 自動下一題。可邊開車、邊走路聽。</p>
     <div class="fl">語速</div><div class="seg">${[0.8, 1, 1.2, 1.5].map(v => `<button class="${st.ttsRate === v ? 'on' : ''}" onclick="S.settings.ttsRate=${v};save();render()">${v}x</button>`).join('')}</div>
     <div class="fl">題目唸完後，停頓幾秒再唸答案（0～100 秒，0＝直接唸答案）</div><div class="row"><input type="number" min="0" max="100" step="1" inputmode="numeric" value="${st.ttsGap}" style="width:90px" onchange="ttsSetGap(this.value)"><span class="mut">秒</span><div class="seg">${[0, 2, 5, 10, 30, 60].map(v => `<button class="${st.ttsGap === v ? 'on' : ''}" onclick="ttsSetGap(${v})">${v}</button>`).join('')}</div></div>
-    <label class="ck" style="margin-top:10px"><input type="checkbox" ${auOn() ? 'checked' : ''} onchange="S.settings.ttsCloud=this.checked;save();render()">🎧 背景播放：使用 AI 語音音檔（手機鎖定也能繼續聽，鎖定畫面可暫停／換題；需網路，目前支援第二類）</label>
+    <label class="ck" style="margin-top:10px"><input type="checkbox" ${auOn() ? 'checked' : ''} onchange="S.settings.ttsCloud=this.checked;save();render()">🎧 背景播放：使用 AI 語音音檔（手機鎖定也能繼續聽，鎖定畫面可暫停／換題；需網路）</label>
     <div class="fl">朗讀風格</div><div class="seg">${TTSSTYLES.map(([k, t]) => `<button class="${ttsStyle() === k ? 'on' : ''}" onclick="ttsSetStyle('${k}')">${t}</button>`).join('')}</div>
     <div class="mut" style="margin-top:4px">英文縮寫逐字母唸（SD420W 唸「S D 420 W」）、單位轉中文（kgf/cm2 唸「公斤每平方公分」），括號內的英文原文略過不唸。</div>
     <div class="fl">朗讀內容</div><div class="seg">${TTSMODES.map(([k, t]) => `<button class="${ttsMode() === k ? 'on' : ''}" onclick="ttsSetMode('${k}')">${t}</button>`).join('')}</div>
@@ -1328,7 +1328,7 @@ const ttsWait = (sec, tok) => new Promise(res => { const t0 = Date.now(); const 
 function ttsState(t) { const el = document.getElementById('ttsState'); if (el) el.textContent = t; }
 
 /* ================= 背景播放：AI 語音音檔（手機鎖定也能繼續聽） ================= */
-const AU = { base: 'https://dhbox0117.github.io/gz-pro/au/', salt: 'ddc058871c666ea6', cls: [2], el: null, list: [], i: 0, tok: -1, active: false, noAu: null };
+const AU = { base: 'https://dhbox0117.github.io/gz-pro/au/', salt: 'ddc058871c666ea6', cls: [1, 2], el: null, list: [], i: 0, tok: -1, active: false, noAu: null };
 const auOn = () => S.settings.ttsCloud !== false;
 const auHas = q => auOn() && q && AU.cls.includes(q.cls) && AU.noAu !== q.id;
 async function auName(id, p) {
