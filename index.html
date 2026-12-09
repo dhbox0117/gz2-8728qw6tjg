@@ -1376,11 +1376,23 @@ const TTSMODES = [['full', '題目＋選項＋答案（含代號）'], ['optAns'
 function ttsMode() { const s = S.settings; return TTSMODES.some(m => m[0] === s.ttsMode) ? s.ttsMode : (s.ttsOnlyAns || s.ttsOpts === false) ? 'ans' : 'full'; }
 function ttsSetMode(m, keep) { S.settings.ttsMode = m; save(); if (!keep) render(); else toast('朗讀：' + TTSMODES.find(x => x[0] === m)[1]); }
 function ttsSetGap(v, keep) { S.settings.ttsGap = Math.max(0, Math.min(100, Math.round(+v || 0))); save(); if (!keep) render(); else toast('停頓 ' + S.settings.ttsGap + ' 秒'); }
-function ttsStop() { TTS.on = false; TTS.tok++; try { speechSynthesis.cancel(); } catch (e) {} if (view === 'session') render(); }
+async function ttsWake(on) {
+  try {
+    if (on) { if ('wakeLock' in navigator && !TTS.wl) { TTS.wl = await navigator.wakeLock.request('screen'); TTS.wl.addEventListener('release', () => { TTS.wl = null; }); } }
+    else if (TTS.wl) { const w = TTS.wl; TTS.wl = null; await w.release(); }
+  } catch (e) {}
+}
+// 回到前景：重新鎖定螢幕常亮；若系統在背景中斷了語音，從目前這題重唸
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !TTS.on) return;
+  ttsWake(true);
+  setTimeout(() => { if (TTS.on && !speechSynthesis.speaking && !speechSynthesis.pending && view === 'session') ttsPlay(); }, 600);
+});
+function ttsStop() { ttsWake(false); TTS.on = false; TTS.tok++; try { speechSynthesis.cancel(); } catch (e) {} if (view === 'session') render(); }
 function ttsToggle() {
   if (!TTS.ok) return toast('此瀏覽器不支援語音朗讀');
   if (TTS.on) return ttsStop();
-  TTS.on = true; render();
+  TTS.on = true; render(); ttsWake(true);
   // iOS 需在使用者點擊當下先發聲一次以解鎖語音
   try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
   ttsPlay();
