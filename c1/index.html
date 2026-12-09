@@ -1131,6 +1131,7 @@ VIEWS.settings = () => {
     <p class="mut">作答頁按「🔊 聽題」：唸題目（與選項）→ 停頓 → 唸答案 → 自動下一題。可邊開車、邊走路聽。</p>
     <div class="fl">語速</div><div class="seg">${[0.8, 1, 1.2, 1.5].map(v => `<button class="${st.ttsRate === v ? 'on' : ''}" onclick="S.settings.ttsRate=${v};save();render()">${v}x</button>`).join('')}</div>
     <div class="fl">題目唸完後，停頓幾秒再唸答案（0～100 秒，0＝直接唸答案）</div><div class="row"><input type="number" min="0" max="100" step="1" inputmode="numeric" value="${st.ttsGap}" style="width:90px" onchange="ttsSetGap(this.value)"><span class="mut">秒</span><div class="seg">${[0, 2, 5, 10, 30, 60].map(v => `<button class="${st.ttsGap === v ? 'on' : ''}" onclick="ttsSetGap(${v})">${v}</button>`).join('')}</div></div>
+    <label class="ck" style="margin-top:10px"><input type="checkbox" ${auOn() ? 'checked' : ''} onchange="S.settings.ttsCloud=this.checked;save();render()">🎧 背景播放：使用 AI 語音音檔（手機鎖定也能繼續聽，鎖定畫面可暫停／換題；需網路，目前支援第二類）</label>
     <div class="fl">朗讀風格</div><div class="seg">${TTSSTYLES.map(([k, t]) => `<button class="${ttsStyle() === k ? 'on' : ''}" onclick="ttsSetStyle('${k}')">${t}</button>`).join('')}</div>
     <div class="mut" style="margin-top:4px">英文縮寫逐字母唸（SD420W 唸「S D 420 W」）、單位轉中文（kgf/cm2 唸「公斤每平方公分」），括號內的英文原文略過不唸。</div>
     <div class="fl">朗讀內容</div><div class="seg">${TTSMODES.map(([k, t]) => `<button class="${ttsMode() === k ? 'on' : ''}" onclick="ttsSetMode('${k}')">${t}</button>`).join('')}</div>
@@ -1325,10 +1326,88 @@ function ttsSay(text, tok, o) {
 }
 const ttsWait = (sec, tok) => new Promise(res => { const t0 = Date.now(); const f = () => (tok !== TTS.tok || Date.now() - t0 >= sec * 1000) ? res() : setTimeout(f, 100); f(); });
 function ttsState(t) { const el = document.getElementById('ttsState'); if (el) el.textContent = t; }
+
+/* ================= 背景播放：AI 語音音檔（手機鎖定也能繼續聽） ================= */
+const AU = { base: 'https://dhbox0117.github.io/gz-pro/au/', salt: 'ddc058871c666ea6', cls: [2], el: null, list: [], i: 0, tok: -1, active: false, noAu: null };
+const auOn = () => S.settings.ttsCloud !== false;
+const auHas = q => auOn() && q && AU.cls.includes(q.cls) && AU.noAu !== q.id;
+async function auName(id, p) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(AU.salt + '|' + id + '|' + p));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 24) + '.mp3';
+}
+function auEl() {
+  if (AU.el) return AU.el;
+  const a = new Audio(); a.preload = 'auto'; a.setAttribute('playsinline', ''); a.setAttribute('webkit-playsinline', '');
+  a.addEventListener('ended', auStep);
+  a.addEventListener('error', () => { if (AU.active && AU.tok === TTS.tok) auFail(); });
+  AU.el = a;
+  if ('mediaSession' in navigator) {
+    const ms = navigator.mediaSession, set = (k, f) => { try { ms.setActionHandler(k, f); } catch (e) {} };
+    set('play', () => { a.play().catch(() => {}); });
+    set('pause', () => a.pause());
+    set('nexttrack', () => { const ss = S.session; if (ss && TTS.on) jump(ss.idx + 1); });
+    set('previoustrack', () => { const ss = S.session; if (ss && TTS.on) jump(Math.max(0, ss.idx - 1)); });
+  }
+  return a;
+}
+// iOS：必須在使用者點擊當下先播放一次，之後才能在背景接著播
+function auUnlock() { try { const a = auEl(); a.src = AU.base + 'sil_035.mp3'; a.play().catch(() => {}); } catch (e) {} }
+function auMeta(ss, q) {
+  if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+  try { navigator.mediaSession.metadata = new MediaMetadata({ title: `第${ss.idx + 1}題　${String(q.st).replace(/\s+/g, '').slice(0, 36)}`, artist: '工地主任複習系統', album: '聽題',
+    artwork: [{ src: new URL('icon-192.png', location.href).href, sizes: '192x192', type: 'image/png' }] }); } catch (e) {}
+}
+async function auPlay(tok) {
+  const ss = S.session, id = ss.ids[ss.idx], q = QM[id], perm = ss.perm[id] || L4, mode = ttsMode(), grace = ttsStyle() === 'grace';
+  const N = async p => AU.base + await auName(id, p), F = k => AU.base + k + '.mp3', L = [];
+  if (ss.idx < 100) L.push([F('n_' + (ss.idx + 1))]);
+  if (grace) L.push([F('sil_035')]);
+  L.push([await N('q')]);
+  if (mode !== 'ans') {
+    if (grace) L.push([F('sil_06')]);
+    for (let i = 0; i < 4; i++) { L.push([F('L_' + L4[i])]); L.push([await N('o' + (L4.indexOf(perm[i]) + 1))]); if (grace) L.push([F('sil_035')]); }
+  }
+  const gap = Math.max(0, Math.min(100, +S.settings.ttsGap || 0));
+  for (let s = 0; s < gap; s++) L.push([F('sil_1'), s ? null : 'gap']);
+  L.push([null, 'ans']);
+  const disp = q.a.split('').map(x => L4[perm.indexOf(x)]).sort();
+  if (q.fr) L.push([F('free')]);
+  else {
+    if (mode === 'full') L.push([F('lead_' + disp.join(''))]);
+    for (const D of disp) { if (mode === 'ans') L.push([F('L_' + D)]); L.push([await N('o' + (L4.indexOf(perm[L4.indexOf(D)]) + 1))]); }
+  }
+  if (S.settings.ttsAuto && ss.idx < ss.ids.length - 1) { L.push([null, 'wait']); for (let s = 0; s < (+S.settings.ttsNextGap || 0); s++) L.push([F('sil_1')]); L.push([null, 'next']); }
+  else L.push([null, 'end']);
+  if (tok !== TTS.tok) return;
+  AU.list = L; AU.i = 0; AU.tok = tok; AU.active = true; auMeta(ss, q); ttsWake(false);
+  ttsState('🔊 朗讀題目…（背景播放）'); auStep();
+}
+function auStep() {
+  if (!AU.active || AU.tok !== TTS.tok) return;
+  const ss = S.session, it = AU.list[AU.i++]; if (!it || !ss) return;
+  const [url, ev] = it, id = ss.ids[ss.idx], q = QM[id];
+  if (ev === 'gap') ttsState(`⏳ ${S.settings.ttsGap} 秒後公布答案…`);
+  if (ev === 'ans') {
+    document.querySelectorAll(`.op[data-q="${id}"]`).forEach(b => { if (!q.fr && q.a.includes(b.dataset.l)) b.classList.add('ok'); });
+    if (ss.mode === 'flash' && !ss.flip) { ss.flip = true; render(); }
+    ttsState('✅ 朗讀答案…'); return auStep();
+  }
+  if (ev === 'wait') { ttsState('⏭ 準備下一題…'); return auStep(); }
+  if (ev === 'next') { AU.active = false; if (isStudy(ss.mode)) ss.ans[id] = ss.ans[id] || '*'; ss.idx++; ss.flip = false; save(); render(); window.scrollTo(0, 0); ttsPlay(); return; }
+  if (ev === 'end') { AU.active = false; ttsState('⏸ 已唸完，滑動或按「下一題」繼續'); return; }
+  if (!url) return auStep();
+  const a = auEl(); a.src = url; a.playbackRate = S.settings.ttsRate || 1;
+  a.play().catch(err => { if (err && err.name === 'NotAllowedError') { AU.active = false; ttsState('⏸ 請按「🔊 聽題」繼續（系統暫停播放）'); } else auFail(); });
+}
+// 沒有音檔或離線：本題改用裝置語音（只能在螢幕開啟時唸）
+function auFail() { const ss = S.session; if (!ss) return; AU.active = false; AU.noAu = ss.ids[ss.idx]; ttsPlay(); }
+function auStop() { AU.active = false; AU.tok = -1; try { AU.el && AU.el.pause(); } catch (e) {} }
 async function ttsPlay() {
   const ss = S.session; if (!ss || ss.idx >= ss.ids.length) return ttsStop();
-  speechSynthesis.cancel();
+  speechSynthesis.cancel(); auStop();
   const tok = ++TTS.tok, id = ss.ids[ss.idx], q = QM[id], perm = ss.perm[id] || L4;
+  if (auHas(q)) return auPlay(tok);
+  ttsWake(true);
   // 1) 題目（含題組情境、選項）
   ttsState('🔊 朗讀題目…');
   const segs = [[`第${ss.idx + 1}題`, 'num']];
@@ -1373,21 +1452,21 @@ function ttsSetMode(m, keep) { S.settings.ttsMode = m; save(); if (!keep) render
 function ttsSetGap(v, keep) { S.settings.ttsGap = Math.max(0, Math.min(100, Math.round(+v || 0))); save(); if (!keep) render(); else toast('停頓 ' + S.settings.ttsGap + ' 秒'); }
 async function ttsWake(on) {
   try {
-    if (on) { if ('wakeLock' in navigator && !TTS.wl) { TTS.wl = await navigator.wakeLock.request('screen'); TTS.wl.addEventListener('release', () => { TTS.wl = null; }); } }
+    if (on) { if ('wakeLock' in navigator && !TTS.wl && !TTS.wlp) { TTS.wlp = 1; try { TTS.wl = await navigator.wakeLock.request('screen'); TTS.wl.addEventListener('release', () => { TTS.wl = null; }); } finally { TTS.wlp = 0; } } }
     else if (TTS.wl) { const w = TTS.wl; TTS.wl = null; await w.release(); }
   } catch (e) {}
 }
 // 回到前景：重新鎖定螢幕常亮；若系統在背景中斷了語音，從目前這題重唸
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || !TTS.on) return;
+  if (document.visibilityState !== 'visible' || !TTS.on || AU.active) return;
   ttsWake(true);
   setTimeout(() => { if (TTS.on && !speechSynthesis.speaking && !speechSynthesis.pending && view === 'session') ttsPlay(); }, 600);
 });
-function ttsStop() { ttsWake(false); TTS.on = false; TTS.tok++; try { speechSynthesis.cancel(); } catch (e) {} if (view === 'session') render(); }
+function ttsStop() { ttsWake(false); auStop(); TTS.on = false; TTS.tok++; try { speechSynthesis.cancel(); } catch (e) {} if (view === 'session') render(); }
 function ttsToggle() {
   if (!TTS.ok) return toast('此瀏覽器不支援語音朗讀');
   if (TTS.on) return ttsStop();
-  TTS.on = true; render(); ttsWake(true);
+  TTS.on = true; render(); ttsWake(true); auUnlock();
   // iOS 需在使用者點擊當下先發聲一次以解鎖語音
   try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
   ttsPlay();
