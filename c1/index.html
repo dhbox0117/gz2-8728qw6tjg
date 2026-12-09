@@ -1327,81 +1327,143 @@ function ttsSay(text, tok, o) {
 const ttsWait = (sec, tok) => new Promise(res => { const t0 = Date.now(); const f = () => (tok !== TTS.tok || Date.now() - t0 >= sec * 1000) ? res() : setTimeout(f, 100); f(); });
 function ttsState(t) { const el = document.getElementById('ttsState'); if (el) el.textContent = t; }
 
-/* ================= 背景播放：AI 語音音檔（手機鎖定也能繼續聽） ================= */
-const AU = { base: 'https://dhbox0117.github.io/gz-pro/au/', salt: 'ddc058871c666ea6', cls: [1, 2], el: null, list: [], i: 0, tok: -1, active: false, noAu: null };
+/* ================= 背景播放 v2：AI 語音音檔（每題合併成一段連續音檔；手機鎖定也能繼續聽） ================= */
+const AU = { base: 'https://dhbox0117.github.io/gz-pro/au/', salt: 'ddc058871c666ea6', cls: [1, 2], el: null, tok: -1, active: false, noAu: null,
+  bytes: new Map(), built: new Map(), cur: null, keep: 'data:audio/mpeg;base64,//NAxAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEWwAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV' };
 const auOn = () => S.settings.ttsCloud !== false;
 const auHas = q => auOn() && q && AU.cls.includes(q.cls) && AU.noAu !== q.id;
 async function auName(id, p) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(AU.salt + '|' + id + '|' + p));
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 24) + '.mp3';
 }
+// 去掉 mp3 檔頭（ID3 標籤＋LAME 資訊框），多段才能直接接在一起且長度正確
+function auStrip(b) {
+  let o = 0;
+  if (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) o = 10 + ((b[6] & 0x7f) << 21 | (b[7] & 0x7f) << 14 | (b[8] & 0x7f) << 7 | (b[9] & 0x7f));
+  if (b[o] === 0xFF && (b[o + 1] & 0xE0) === 0xE0) {
+    const tag = String.fromCharCode(...b.subarray(o + 4, o + 60));
+    if (/Xing|Info/.test(tag)) {
+      const v = (b[o + 1] >> 3) & 3, bi = b[o + 2] >> 4, si = (b[o + 2] >> 2) & 3, pad = (b[o + 2] >> 1) & 1;
+      const br = (v === 3 ? [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320] : [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160])[bi] * 1000;
+      const sr = (v === 3 ? [44100, 48000, 32000] : v === 2 ? [22050, 24000, 16000] : [11025, 12000, 8000])[si];
+      o += Math.floor((v === 3 ? 144 : 72) * br / sr) + pad;
+    }
+  }
+  return b.subarray(o);
+}
+async function auGet(url) {
+  if (AU.bytes.has(url)) return AU.bytes.get(url);
+  const p = fetch(url).then(r => { if (!r.ok) throw new Error('音檔 ' + r.status); return r.arrayBuffer(); }).then(x => auStrip(new Uint8Array(x)));
+  AU.bytes.set(url, p); p.catch(() => AU.bytes.delete(url));
+  if (AU.bytes.size > 400) AU.bytes.delete(AU.bytes.keys().next().value);
+  return p;
+}
+function auKey(ss, i) { const id = ss.ids[i], s = S.settings; return [id, i, ttsMode(), ttsStyle(), +s.ttsGap || 0, s.ttsAuto ? 1 : 0, +s.ttsNextGap || 0, (ss.perm[id] || L4).join('')].join('|'); }
+// 組出一題的完整音檔：回傳 {url, ansAt（答案開始秒數）, gapAt}
+function auBuild(ss, i) {
+  if (!ss || i >= ss.ids.length) return Promise.reject(new Error('end'));
+  const key = auKey(ss, i); if (AU.built.has(key)) return AU.built.get(key).p;
+  const id = ss.ids[i], q = QM[id], perm = ss.perm[id] || L4, mode = ttsMode(), grace = ttsStyle() === 'grace';
+  const job = { p: null, v: null };
+  job.p = (async () => {
+    const N = async p => AU.base + await auName(id, p), F = k => AU.base + k + '.mp3', U = [], mark = {};
+    if (i < 100) U.push(F('n_' + (i + 1)));
+    if (grace) U.push(F('sil_035'));
+    U.push(await N('q'));
+    if (mode !== 'ans') {
+      if (grace) U.push(F('sil_06'));
+      for (let k = 0; k < 4; k++) { U.push(F('L_' + L4[k])); U.push(await N('o' + (L4.indexOf(perm[k]) + 1))); if (grace) U.push(F('sil_035')); }
+    }
+    mark.gap = U.length;
+    const gap = Math.max(0, Math.min(100, +S.settings.ttsGap || 0));
+    for (let s = 0; s < gap; s++) U.push(F('sil_1'));
+    mark.ans = U.length;
+    const disp = q.a.split('').map(x => L4[perm.indexOf(x)]).sort();
+    if (q.fr) U.push(F('free'));
+    else {
+      if (mode === 'full') U.push(F('lead_' + disp.join('')));
+      for (const D of disp) { if (mode === 'ans') U.push(F('L_' + D)); U.push(await N('o' + (L4.indexOf(perm[L4.indexOf(D)]) + 1))); }
+    }
+    mark.end = U.length;
+    if (S.settings.ttsAuto) for (let s = 0; s < (+S.settings.ttsNextGap || 0); s++) U.push(F('sil_1'));
+    U.push(F('sil_035'));
+    const parts = await Promise.all(U.map(auGet));
+    let n = 0, at = {}; parts.forEach((b, k) => { if (k === mark.gap) at.gap = n; if (k === mark.ans) at.ans = n; if (k === mark.end) at.end = n; n += b.length; });
+    const v = { url: URL.createObjectURL(new Blob(parts, { type: 'audio/mpeg' })), gapAt: at.gap / 4000, ansAt: at.ans / 4000, endAt: at.end / 4000, idx: i, id };
+    job.v = v; return v;
+  })();
+  job.p.catch(() => AU.built.delete(key));
+  AU.built.set(key, job);
+  if (AU.built.size > 8) { const k0 = AU.built.keys().next().value, j0 = AU.built.get(k0); AU.built.delete(k0); if (j0.v && j0.v !== AU.cur) setTimeout(() => URL.revokeObjectURL(j0.v.url), 60e3); }
+  return job.p;
+}
 function auEl() {
   if (AU.el) return AU.el;
   const a = new Audio(); a.preload = 'auto'; a.setAttribute('playsinline', ''); a.setAttribute('webkit-playsinline', '');
-  a.addEventListener('ended', auStep);
-  a.addEventListener('error', () => { if (AU.active && AU.tok === TTS.tok) auFail(); });
+  a.addEventListener('ended', auEnded);
+  a.addEventListener('timeupdate', auTick);
+  a.addEventListener('error', () => { if (AU.active && AU.cur && a.src === AU.cur.url) auFail(); });
   AU.el = a;
   if ('mediaSession' in navigator) {
     const ms = navigator.mediaSession, set = (k, f) => { try { ms.setActionHandler(k, f); } catch (e) {} };
-    set('play', () => { a.play().catch(() => {}); });
-    set('pause', () => a.pause());
+    set('play', () => { a.play().catch(() => {}); try { ms.playbackState = 'playing'; } catch (e) {} });
+    set('pause', () => { a.pause(); try { ms.playbackState = 'paused'; } catch (e) {} });
     set('nexttrack', () => { const ss = S.session; if (ss && TTS.on) jump(ss.idx + 1); });
     set('previoustrack', () => { const ss = S.session; if (ss && TTS.on) jump(Math.max(0, ss.idx - 1)); });
   }
   return a;
 }
-// iOS：必須在使用者點擊當下先播放一次，之後才能在背景接著播
-function auUnlock() { try { const a = auEl(); a.src = AU.base + 'sil_035.mp3'; a.play().catch(() => {}); } catch (e) {} }
+// 播放無聲音軌：iOS 在使用者點擊當下解鎖音訊；準備下一題時維持音訊不中斷（鎖定螢幕也不會被停掉）
+function auKeep() { const a = auEl(); if (a.src !== AU.keep) { a.src = AU.keep; } a.loop = true; a.play().catch(() => {}); }
+function auUnlock() { try { auKeep(); } catch (e) {} }
 function auMeta(ss, q) {
   if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
   try { navigator.mediaSession.metadata = new MediaMetadata({ title: `第${ss.idx + 1}題　${String(q.st).replace(/\s+/g, '').slice(0, 36)}`, artist: '工地主任複習系統', album: '聽題',
-    artwork: [{ src: new URL('icon-192.png', location.href).href, sizes: '192x192', type: 'image/png' }] }); } catch (e) {}
+    artwork: [{ src: new URL('icon-192.png', location.href).href, sizes: '192x192', type: 'image/png' }] }); navigator.mediaSession.playbackState = 'playing'; } catch (e) {}
+}
+function auStart(v, tok) {
+  const ss = S.session, a = auEl(); AU.cur = v; AU.tok = tok; AU.active = true; AU.ansShown = false; AU.gapShown = false;
+  a.loop = false; a.src = v.url; a.playbackRate = S.settings.ttsRate || 1;
+  a.play().catch(err => { if (err && err.name === 'NotAllowedError') { AU.active = false; ttsState('⏸ 請按「🔊 聽題」繼續（系統暫停播放）'); } else auFail(); });
+  auMeta(ss, QM[v.id]); ttsState('🔊 朗讀題目…（背景播放）');
+  auBuild(ss, v.idx + 1).catch(() => {}); auBuild(ss, v.idx + 2).catch(() => {});   // 預先備好下兩題
 }
 async function auPlay(tok) {
-  const ss = S.session, id = ss.ids[ss.idx], q = QM[id], perm = ss.perm[id] || L4, mode = ttsMode(), grace = ttsStyle() === 'grace';
-  const N = async p => AU.base + await auName(id, p), F = k => AU.base + k + '.mp3', L = [];
-  if (ss.idx < 100) L.push([F('n_' + (ss.idx + 1))]);
-  if (grace) L.push([F('sil_035')]);
-  L.push([await N('q')]);
-  if (mode !== 'ans') {
-    if (grace) L.push([F('sil_06')]);
-    for (let i = 0; i < 4; i++) { L.push([F('L_' + L4[i])]); L.push([await N('o' + (L4.indexOf(perm[i]) + 1))]); if (grace) L.push([F('sil_035')]); }
-  }
-  const gap = Math.max(0, Math.min(100, +S.settings.ttsGap || 0));
-  for (let s = 0; s < gap; s++) L.push([F('sil_1'), s ? null : 'gap']);
-  L.push([null, 'ans']);
-  const disp = q.a.split('').map(x => L4[perm.indexOf(x)]).sort();
-  if (q.fr) L.push([F('free')]);
-  else {
-    if (mode === 'full') L.push([F('lead_' + disp.join(''))]);
-    for (const D of disp) { if (mode === 'ans') L.push([F('L_' + D)]); L.push([await N('o' + (L4.indexOf(perm[L4.indexOf(D)]) + 1))]); }
-  }
-  if (S.settings.ttsAuto && ss.idx < ss.ids.length - 1) { L.push([null, 'wait']); for (let s = 0; s < (+S.settings.ttsNextGap || 0); s++) L.push([F('sil_1')]); L.push([null, 'next']); }
-  else L.push([null, 'end']);
-  if (tok !== TTS.tok) return;
-  AU.list = L; AU.i = 0; AU.tok = tok; AU.active = true; auMeta(ss, q); ttsWake(false);
-  ttsState('🔊 朗讀題目…（背景播放）'); auStep();
+  const ss = S.session, i = ss.idx, key = auKey(ss, i), job = AU.built.get(key);
+  if (job && job.v) return auStart(job.v, tok);
+  ttsState('⏳ 準備語音…'); auKeep();
+  let v; try { v = await auBuild(ss, i); } catch (e) { return auFail(); }
+  if (tok !== TTS.tok || S.session !== ss || ss.idx !== i) return;
+  auStart(v, tok);
 }
-function auStep() {
-  if (!AU.active || AU.tok !== TTS.tok) return;
-  const ss = S.session, it = AU.list[AU.i++]; if (!it || !ss) return;
-  const [url, ev] = it, id = ss.ids[ss.idx], q = QM[id];
-  if (ev === 'gap') ttsState(`⏳ ${S.settings.ttsGap} 秒後公布答案…`);
-  if (ev === 'ans') {
-    document.querySelectorAll(`.op[data-q="${id}"]`).forEach(b => { if (!q.fr && q.a.includes(b.dataset.l)) b.classList.add('ok'); });
-    if (ss.mode === 'flash' && !ss.flip) { ss.flip = true; render(); }
-    ttsState('✅ 朗讀答案…'); return auStep();
+function auTick() {
+  const a = AU.el, v = AU.cur, ss = S.session; if (!AU.active || !v || !ss || a.src !== v.url) return;
+  const t = a.currentTime;
+  if (!AU.gapShown && t >= v.gapAt && t < v.ansAt && (+S.settings.ttsGap || 0) > 0) { AU.gapShown = true; ttsState(`⏳ ${S.settings.ttsGap} 秒後公布答案…`); }
+  if (!AU.ansShown && t >= v.ansAt - 0.05) {
+    AU.ansShown = true; const q = QM[v.id];
+    document.querySelectorAll(`.op[data-q="${v.id}"]`).forEach(b => { if (!q.fr && q.a.includes(b.dataset.l)) b.classList.add('ok'); });
+    if (ss.mode === 'flash' && !ss.flip && ss.ids[ss.idx] === v.id) { ss.flip = true; render(); }
+    ttsState('✅ 朗讀答案…');
   }
-  if (ev === 'wait') { ttsState('⏭ 準備下一題…'); return auStep(); }
-  if (ev === 'next') { AU.active = false; if (isStudy(ss.mode)) ss.ans[id] = ss.ans[id] || '*'; ss.idx++; ss.flip = false; save(); render(); window.scrollTo(0, 0); ttsPlay(); return; }
-  if (ev === 'end') { AU.active = false; ttsState('⏸ 已唸完，滑動或按「下一題」繼續'); return; }
-  if (!url) return auStep();
-  const a = auEl(); a.src = url; a.playbackRate = S.settings.ttsRate || 1;
-  a.play().catch(err => { if (err && err.name === 'NotAllowedError') { AU.active = false; ttsState('⏸ 請按「🔊 聽題」繼續（系統暫停播放）'); } else auFail(); });
+  if (t >= v.endAt && S.settings.ttsAuto) ttsState('⏭ 準備下一題…');
+}
+// 一題播完：直接換上已備好的下一題（不等網路，鎖定螢幕也能接著播）
+function auEnded() {
+  const a = AU.el; if (!AU.active || AU.tok !== TTS.tok || !AU.cur || a.src !== AU.cur.url) return;
+  const ss = S.session, v = AU.cur; if (!ss) return;
+  const id = ss.ids[ss.idx];
+  if (!(S.settings.ttsAuto && ss.idx < ss.ids.length - 1)) { AU.active = false; ttsState('⏸ 已唸完，滑動或按「下一題」繼續'); try { navigator.mediaSession.playbackState = 'paused'; } catch (e) {} return; }
+  if (isStudy(ss.mode)) ss.ans[id] = ss.ans[id] || '*';
+  ss.idx++; ss.flip = false; save();
+  const job = AU.built.get(auKey(ss, ss.idx));
+  if (job && job.v) auStart(job.v, AU.tok);
+  else { auKeep(); const tok = AU.tok, i = ss.idx; auBuild(ss, i).then(nv => { if (tok === TTS.tok && ss.idx === i) auStart(nv, tok); }).catch(() => auFail()); }
+  render(); window.scrollTo(0, 0);
 }
 // 沒有音檔或離線：本題改用裝置語音（只能在螢幕開啟時唸）
 function auFail() { const ss = S.session; if (!ss) return; AU.active = false; AU.noAu = ss.ids[ss.idx]; ttsPlay(); }
-function auStop() { AU.active = false; AU.tok = -1; try { AU.el && AU.el.pause(); } catch (e) {} }
+function auStop() { AU.active = false; AU.tok = -1; AU.cur = null; try { if (AU.el) { AU.el.pause(); AU.el.loop = false; } } catch (e) {} }
 async function ttsPlay() {
   const ss = S.session; if (!ss || ss.idx >= ss.ids.length) return ttsStop();
   speechSynthesis.cancel(); auStop();
