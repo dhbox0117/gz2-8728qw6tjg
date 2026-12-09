@@ -1,5 +1,5 @@
 // 離線快取：首次上線開啟即快取全部檔案，之後可完全離線使用
-const PRE = 'gzc1-', CACHE = PRE + 'c5aa9abb';
+const PRE = 'gzc1-', CACHE = PRE + 'a5672f8c';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 // 只清除本 App 自己的舊快取（同網域另有其他 App 的快取不可動）
