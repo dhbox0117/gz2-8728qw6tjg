@@ -1131,6 +1131,7 @@ VIEWS.settings = () => {
     <p class="mut">作答頁按「🔊 聽題」：唸題目（與選項）→ 停頓 → 唸答案 → 自動下一題。可邊開車、邊走路聽。</p>
     <div class="fl">語速</div><div class="seg">${[0.8, 1, 1.2, 1.5].map(v => `<button class="${st.ttsRate === v ? 'on' : ''}" onclick="S.settings.ttsRate=${v};save();render()">${v}x</button>`).join('')}</div>
     <div class="fl">題目唸完後，停頓幾秒再唸答案（0～100 秒，0＝直接唸答案）</div><div class="row"><input type="number" min="0" max="100" step="1" inputmode="numeric" value="${st.ttsGap}" style="width:90px" onchange="ttsSetGap(this.value)"><span class="mut">秒</span><div class="seg">${[0, 2, 5, 10, 30, 60].map(v => `<button class="${st.ttsGap === v ? 'on' : ''}" onclick="ttsSetGap(${v})">${v}</button>`).join('')}</div></div>
+    ${/warm/.test(location.search) ? warmCard() : ''}
     <div class="fl">朗讀風格</div><div class="seg">${TTSSTYLES.map(([k, t]) => `<button class="${ttsStyle() === k ? 'on' : ''}" onclick="ttsSetStyle('${k}')">${t}</button>`).join('')}</div>
     <div class="mut" style="margin-top:4px">英文縮寫逐字母唸（SD420W 唸「S D 420 W」）、單位轉中文（kgf/cm2 唸「公斤每平方公分」），括號內的英文原文略過不唸。</div>
     <div class="fl">朗讀內容</div><div class="seg">${TTSMODES.map(([k, t]) => `<button class="${ttsMode() === k ? 'on' : ''}" onclick="ttsSetMode('${k}')">${t}</button>`).join('')}</div>
@@ -1488,6 +1489,44 @@ function auEnded() {
 }
 // 沒有音檔或離線：本題改用裝置語音（只能在螢幕開啟時唸）
 function auFail() { const ss = S.session; if (!ss) return; AU.active = false; AU.noAu = ss.ids[ss.idx]; ttsPlay(); }
+
+/* ================= 預先產生全部語音（賣家用：網址加 ?warm=1） ================= */
+const WARM = { on: false, i: 0, n: 0, err: '', t0: 0, i0: 0, key: 'gz_warm_' + location.pathname };
+function warmJobs() {
+  const C = ttsClean, J = [], sh = [];
+  for (let k = 1; k <= 100; k++) sh.push({ k: 'n', t: C(`第${k}題`) });
+  L4.forEach(L => sh.push({ k: 'l', t: C(L + '，') }));
+  for (let m = 1; m < 16; m++) sh.push({ k: 'l', t: C('答案是 ' + L4.filter((_, j) => m >> j & 1).join('、') + '。') });
+  sh.push({ k: 'a', t: C('本題送分') });
+  for (let s = 0; s < sh.length; s += 12) J.push(sh.slice(s, s + 12));
+  ALLQ.forEach(q => J.push([{ k: 'q', t: C((q.cx ? '題組情境。' + q.cx + '〔停〕' : '') + q.st) }, ...q.o.map(o => ({ k: 'o', t: C(o) }))]));
+  return J;
+}
+function warmShow() {
+  const el = document.getElementById('warmBox'); if (!el) return;
+  const p = WARM.n ? Math.floor(WARM.i * 100 / WARM.n) : 0, done = WARM.i - WARM.i0, sec = (Date.now() - WARM.t0) / 1000;
+  const eta = done > 3 ? Math.round((WARM.n - WARM.i) * sec / done / 60) : null;
+  el.innerHTML = `<div class="bar"><i style="width:${p}%"></i></div><div class="mut" style="margin-top:6px">進度 ${WARM.i} / ${WARM.n}（${p}%）${eta != null ? `｜預估剩 ${eta >= 60 ? Math.floor(eta / 60) + ' 小時 ' : ''}${eta % 60} 分` : ''}${WARM.err ? `<br>⏳ ${h(WARM.err)}，稍後自動重試` : ''}</div>`;
+}
+async function warmRun() {
+  if (WARM.on) { WARM.on = false; ttsWake(false); return render(); }
+  const J = warmJobs(); WARM.n = J.length; WARM.i = Math.min(+localStorage.getItem(WARM.key) || 0, J.length); WARM.i0 = WARM.i; WARM.t0 = Date.now();
+  WARM.on = true; ttsWake(true); render();
+  while (WARM.on && WARM.i < J.length) {
+    try { await auPrep(J[WARM.i]); WARM.i++; WARM.err = ''; try { localStorage.setItem(WARM.key, WARM.i); } catch (e) {} }
+    catch (e) { WARM.err = /429/.test(e.message) ? '微軟免費版限速中' : '暫時失敗（' + e.message + '）'; warmShow(); await new Promise(r => setTimeout(r, /429/.test(e.message) ? 30e3 : 15e3)); }
+    warmShow();
+  }
+  if (WARM.i >= J.length) { WARM.err = ''; toast('✅ 全部語音已產生完成'); }
+  WARM.on = false; ttsWake(false); render();
+}
+function warmCard() {
+  return `<div class="card" style="margin-top:10px;border:2px dashed var(--accent,#f59e0b)"><h3>🛠 預先產生全部語音（賣家用）</h3>
+    <div class="mut">逐題產生台灣口音語音（共 ${ALLQ.length} 題），已產生的會自動略過；可隨時暫停、下次從中斷處繼續。執行時請保持此網頁開著、電腦不要睡眠。</div>
+    <div id="warmBox" style="margin-top:8px">${(setTimeout(warmShow, 0), '')}</div>
+    <div class="row" style="margin-top:8px"><button class="btn ${WARM.on ? '' : 'pri'}" onclick="warmRun()">${WARM.on ? '⏸ 暫停' : '▶ 開始／繼續產生'}</button>
+    <button class="btn" onclick="if(confirm('確定從頭重新檢查全部題目？已產生的會自動略過')){localStorage.removeItem(WARM.key);WARM.i=0;render()}">從頭檢查</button></div></div>`;
+}
 function auStop() { AU.active = false; AU.tok = -1; AU.cur = null; try { if (AU.el) { AU.el.pause(); AU.el.loop = false; } } catch (e) {} }
 async function ttsPlay() {
   const ss = S.session; if (!ss || ss.idx >= ss.ids.length) return ttsStop();
