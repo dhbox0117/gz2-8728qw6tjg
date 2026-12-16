@@ -234,6 +234,17 @@ img{-webkit-user-drag:none;user-drag:none;pointer-events:auto}
 @media print{html,body{background:#fff!important}body>*{display:none!important}
   body::before{content:"本複習系統內容受著作權保護，禁止列印、另存或轉製。";display:block!important;font:700 20pt/1.6 sans-serif;color:#b91c1c;text-align:center;padding-top:40vh}}
 </style>
+<style id="opt1css">
+.grid>*{min-width:0}
+select{max-width:100%;text-overflow:ellipsis}
+.btn.lg{white-space:normal;line-height:1.35}
+.card.row>.btn.lg{flex:1 1 260px}
+@media (max-width:520px){.g3{grid-template-columns:1fr}}
+@media (max-width:860px){select,input[type=text],input[type=number],input[type=date],input[type=search],textarea{font-size:max(16px,1em)}}
+#mtitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mhead #trlPill{position:static;transform:none;padding:3px 9px;font-size:.74rem;box-shadow:none;background:#0000004d;margin:0 6px;flex:none;border:1px solid #ffffff40}
+#mhead #trlPill.warn{background:#dc2626}
+</style>
 </head>
 <body>
 <nav id="side"></nav>
@@ -337,11 +348,11 @@ const RG = id => S.q[id] || {};
 /* ================= 工具 ================= */
 const $ = s => document.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function hl(text, terms) {
-  let t = h(text);
-  if (!terms || !terms.length) return t;
-  terms.forEach(w => { if (!w) return; const re = new RegExp(h(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'); t = t.replace(re, m => '<mark>' + m + '</mark>'); });
-  return t;
+function hl(text, terms) { /*opt1*/
+  const s = String(text ?? ''), ws = (terms || []).filter(Boolean);
+  if (!ws.length) return h(s);
+  const re = new RegExp('(' + ws.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+  return s.split(re).map((p, i) => i % 2 ? '<mark>' + h(p) + '</mark>' : h(p)).join('');
 }
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 const pad = n => String(n).padStart(2, '0');
@@ -473,6 +484,7 @@ function renderNav() {
 }
 function render() {
   stopTimer();
+  if (S.exam && !S.exam.done && view !== 'exam' && !render._x && examLeft() <= 0) { render._x = 1; try { toast('⏰ 考試時間已到，已自動交卷'); submitExam(true); } finally { render._x = 0; } return; }
   if (view !== 'session' && TTS.on) ttsStop();
   renderNav();
   const fn = VIEWS[view] || VIEWS.home;
@@ -513,7 +525,7 @@ function qCard(q, o = {}) {
       <div><b>標準答案：<span style="color:var(--ok);font-size:1.1em">${dispAns}</span></b>${perm !== L4 ? ` <span class="mut">（原卷答案 ${h(q.at)}）</span>` : q.a.length > 1 || q.fr ? ` <span class="mut">（原公告：${h(q.at)}）</span>` : ''}</div>
       <div class="mut">出處：${q.si.join('、')}｜${chNo(q.c)} ${h(chName(q.c))}</div>
       ${o.explain ? '' : q.ln ? `<div class="law">⚠️ ${h(q.ln)}</div>` : ''}
-      ${o.explain ? explainBlock(q, perm) : (mode === 'quiz' || mode === 'review' || mode === 'browse') ? `<details class="exd noprint"><summary>📖 看詳解</summary>${explainBlock(q, perm)}</details>` : ''}
+      ${o.explain ? explainBlock(q, perm) : (mode === 'quiz' || mode === 'review' || mode === 'browse') ? `<details class="exd noprint" ${mode === 'quiz' && pick && !isOK(q, pick) && S.settings.exOpen !== false ? 'open' : ''}><summary>📖 看詳解</summary>${explainBlock(q, perm)}</details>` : ''}
     </div>` : '';
   const tags = [
     `<span class="tag p">${o.label || (q.s + ' 第' + q.qn + '題')}</span>`,
@@ -608,7 +620,7 @@ VIEWS.home = () => {
   if (S.session && S.session.idx < S.session.ids.length) resume.push(`<button class="btn a lg" onclick="go('session')">▶ 繼續練習：${h(S.session.title)}（${S.session.idx + 1}/${S.session.ids.length}）</button>`);
   const lastMock = S.mocks[S.mocks.length - 1];
   return `<h2 class="pg">🏠 首頁總覽 <small>${cd || '<a href="#" onclick="go(\'settings\');return false">設定考試日期 →</a>'}</small></h2>
-  ${resume.length ? `<div class="card row">${resume.join('')}</div>` : ''}
+  ${bkNag()}${resume.length ? `<div class="card row">${resume.join('')}</div>` : ''}
   <div class="grid g4" style="margin-bottom:14px">
     <div class="stat wide" style="display:flex;gap:12px;align-items:center">${ring(today.n / S.settings.goal, String(today.n), '/ ' + S.settings.goal + ' 題', 'var(--acc)')}<div><div class="l">今日目標</div><div class="mut">正確率 ${pct(today.c, today.n)}%</div><div class="mut">🔥 連續 ${st} 天</div></div></div>
     <div class="stat click" onclick="startReview()"><div class="l">🔁 今日待複習（間隔重複）</div><div class="n" style="color:var(--pri)">${due}</div><div class="mut">${due ? '點此開始複習 →' : '目前沒有到期題目'}</div></div>
@@ -619,11 +631,11 @@ VIEWS.home = () => {
     <div class="card"><h3>🚀 快速開始</h3>
       <div class="grid g2">
         <button class="btn p lg" onclick="quick('rand20')">🎲 隨機 20 題</button>
-        <button class="btn lg" onclick="quick('hf')">🔥 高頻必考（母題 ${DB.hfm} 題）</button>
+        <button class="btn lg" onclick="quick('hf')" ${DB.hfm ? '' : 'disabled'}>🔥 高頻必考（母題 ${DB.hfm} 題）</button>
         <button class="btn lg" onclick="quick('new')">🆕 未做過的新題 20 題</button>
         <button class="btn lg" onclick="quick('weak')">🎯 弱點章節加強 20 題</button>
-        <button class="btn lg" onclick="quick('law')">⚠️ 修法提醒題</button>
-        <button class="btn lg" onclick="startSession('高頻母題 聽題',shuffle(uniqByKey(Q.filter(q=>q.f>=2).map(q=>q.id))),{mode:'study'});ttsToggle()">🎧 高頻題聽題模式</button>
+        ${(() => { const n = Q.filter(q => q.ln).length; return `<button class="btn lg" onclick="quick('law')" ${n ? '' : 'disabled'}>⚠️ 修法提醒題（${n} 題）</button>`; })()}
+        <button class="btn lg" onclick="quickListen()" ${DB.hfm ? '' : 'disabled'}>🎧 高頻題聽題模式</button>
         <button class="btn lg" onclick="startSession('高頻母題 背題＋詳解',shuffle(uniqByKey(Q.filter(q=>exOf(q)).map(q=>q.id))),{mode:'explain'})">📖 高頻背題＋詳解</button>
         <button class="btn a lg" onclick="go('mock')">⏱️ 模擬考 50 題</button>
       </div>
@@ -642,6 +654,17 @@ function chapterBars() {
       <div><div class="bar"><i style="width:${cov}%;background:${col}"></i></div><div class="mut" style="font-size:.72rem">已做 ${s.done}/${s.total}</div></div>
       <div style="text-align:right;font-weight:700;color:${col === 'var(--border)' ? 'var(--muted)' : col}">${s.n ? s.acc + '%' : '—'}</div></div>`;
   }).join('');
+}
+function quickListen() { /*opt1*/
+  const ids = shuffle(uniqByKey(Q.filter(q => q.f >= 2).map(q => q.id)));
+  if (!ids.length) return toast('沒有符合條件的題目');
+  startSession('高頻母題 聽題', ids, { mode: 'study' });
+  if (!TTS.on) ttsToggle();
+}
+function bkNag() {
+  const T = totals(), last = Math.max(S.settings.lastBk || 0, S.settings.bkSnooze || 0);
+  if (T.n < 50 || Date.now() - last < 14 * 864e5) return '';
+  return `<div class="card row" style="border:1px solid var(--warn);background:#f59e0b14"><div style="flex:1 1 220px"><b>💾 記得備份學習進度</b><div class="mut">進度只存在這台裝置的瀏覽器；清除瀏覽資料、換手機或太久沒開，都可能讓進度不見。建議每兩週備份一次。</div></div><button class="btn p" onclick="go('settings')">去備份</button><button class="btn" onclick="S.settings.bkSnooze=Date.now();save();render()">兩週後再提醒</button></div>`;
 }
 function quick(k) {
   const all = Q.map(q => q.id);
@@ -664,12 +687,14 @@ function startReview() {
 
 /* ================= 練習設定 ================= */
 let PF = null;
-function pfDefault() { return { onlyEx: true, chs: CH.map(c => c.cat_id), src: 'all', y1: YEARS[0], y2: YEARS[YEARS.length - 1], order: 'rand', n: 20, mode: 'quiz', nofree: true, dedupe: S.settings.dedupe }; }
+const PFK = ['mode', 'src', 'order', 'n', 'nofree', 'dedupe', 'onlyEx'];
+function pfRestore(d) { const s = S.settings.pf; if (s) PFK.forEach(k => { if (s[k] !== undefined) d[k] = s[k]; }); return d; }
+function pfDefault() { return pfRestore({ onlyEx: true, chs: CH.map(c => c.cat_id), src: 'all', y1: YEARS[0], y2: YEARS[YEARS.length - 1], order: 'rand', n: 20, mode: 'quiz', nofree: true, dedupe: S.settings.dedupe }); }
 function pfFilter(f) {
   const t = dayNum();
   let ids = Q.filter(q => {
     if (!f.chs.includes(q.c)) return false;
-    if (q.y < f.y1 || q.y > f.y2) return false;
+    if (q.y < Math.min(f.y1, f.y2) || q.y > Math.max(f.y1, f.y2)) return false;
     if (f.nofree && q.fr) return false;
     if (f.mode === 'explain' && f.onlyEx && !exOf(q)) return false;
     const r = RG(q.id);
@@ -732,6 +757,7 @@ function pfStart() {
   let ids = pfFilter(PF);
   if (PF.order === 'rand') shuffle(ids); else ids.sort((a, b) => QM[a].i - QM[b].i);
   if (PF.n) ids = ids.slice(0, PF.n);
+  S.settings.pf = Object.fromEntries(PFK.map(k => [k, PF[k]]));
   const nm = PF.chs.length === CH.length ? '全章節' : PF.chs.map(chNo).join('、');
   startSession(`${nm}｜${document.querySelector('.seg button.on').textContent}`, ids, { mode: PF.mode });
 }
@@ -905,8 +931,8 @@ VIEWS.exam = () => {
   ${qCard(q, { mode: 'exam', pick: ex.ans[id], label: `第 ${ex.idx + 1} 題` })}
   <div class="snav"><button class="btn" onclick="exJump(${ex.idx - 1})" ${ex.idx ? '' : 'disabled'}>← 上一題</button>
     <button class="btn ${ex.flag[id] ? 'star on' : ''}" onclick="exFlag()">${ex.flag[id] ? '🚩 已標記' : '🏳 標記稍後檢查'}</button>
-    <button class="btn p" onclick="exJump(${ex.idx + 1})" ${ex.idx < n - 1 ? '' : 'disabled'}>下一題 →</button></div>
-  <div class="card" style="margin-top:14px"><div class="row" style="margin-bottom:8px"><b>答案卡</b><span class="mut">藍＝已答・🟠＝標記</span></div>
+    ${ex.idx < n - 1 ? `<button class="btn p" onclick="exJump(${ex.idx + 1})">下一題 →</button>` : `<button class="btn p" onclick="submitExam()">交卷 ✓</button>`}</div>
+  <div class="card" style="margin-top:14px"><div class="row" style="margin-bottom:8px"><b>答案卡</b><span class="mut">藍＝已答・🟠＝標記</span><span class="sp"></span>${done < n ? `<button class="btn sm" onclick="exJump(S.exam.ids.findIndex(x=>!S.exam.ans[x]))">跳到未答題（${n - done}）</button>` : ''}</div>
     <div class="sheet">${ex.ids.map((x, i) => `<button class="${ex.ans[x] ? 'an' : ''} ${ex.flag[x] ? 'fg' : ''} ${i === ex.idx ? 'cur' : ''}" onclick="exJump(${i})">${i + 1}${ex.ans[x] ? '<br><small>' + ex.ans[x] + '</small>' : ''}</button>`).join('')}</div></div>
   </div>`;
 };
@@ -1123,9 +1149,10 @@ VIEWS.settings = () => {
   <div class="card"><h3>作答規則</h3>
     <div class="fl">錯題本：連續答對幾次自動移出</div><div class="seg">${[1, 2, 3, 5].map(v => `<button class="${st.wrongClear === v ? 'on' : ''}" onclick="S.settings.wrongClear=${v};save();render()">${v} 次</button>`).join('')}</div>
     <div class="row" style="margin-top:12px">
+      <label class="ck"><input type="checkbox" ${st.exOpen !== false ? 'checked' : ''} onchange="S.settings.exOpen=this.checked;save()">答錯時自動展開詳解</label>
       <label class="ck"><input type="checkbox" ${st.autoNext ? 'checked' : ''} onchange="S.settings.autoNext=this.checked;save()">答對自動跳下一題</label>
       <label class="ck"><input type="checkbox" ${st.shuffleOpts ? 'checked' : ''} onchange="S.settings.shuffleOpts=this.checked;save()">選項順序打亂</label>
-      <label class="ck"><input type="checkbox" ${st.dedupe ? 'checked' : ''} onchange="S.settings.dedupe=this.checked;PF=null;save()">高頻重複母題預設只出一次</label></div>
+      <label class="ck"><input type="checkbox" ${st.dedupe ? 'checked' : ''} onchange="S.settings.dedupe=this.checked;PF=null;if(S.settings.pf)delete S.settings.pf.dedupe;save()">高頻重複母題預設只出一次</label></div>
   </div>
   <div class="card"><h3>🔊 語音播報（聽題）</h3>
     <p class="mut">作答頁按「🔊 聽題」：唸題目（與選項）→ 停頓 → 唸答案 → 自動下一題。可邊開車、邊走路聽。</p>
@@ -1170,11 +1197,15 @@ VIEWS.settings = () => {
   </div>`;
 };
 function download(name, text, type) {
+  try { const f = new File([text], name, { type }), mob = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); if (mob && navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: name }).catch(e => { if (!e || e.name !== 'AbortError') dl0(name, text, type); }); return; } } catch (e) {}
+  dl0(name, text, type);
+}
+function dl0(name, text, type) {
   const b = new Blob([text], { type }), a = document.createElement('a');
   a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-function exportData() { download(`${META.short}_進度備份_${dstr()}.json`, JSON.stringify(S), 'application/json'); toast('已匯出備份檔'); }
+function exportData() { S.settings.lastBk = Date.now(); save(true); download(`${META.short}_進度備份_${dstr()}.json`, JSON.stringify(S), 'application/json'); toast('已匯出備份檔'); }
 function exportWrongCSV() {
   const rows = [['題號', '梯次', '章節', '題幹', 'A', 'B', 'C', 'D', '答案', '錯誤次數', '我上次選', '筆記']];
   Q.filter(q => RG(q.id).w).sort((a, b) => RG(b.id).w - RG(a.id).w).forEach(q => { const r = RG(q.id); rows.push([q.id, q.s, chNo(q.c), (q.cx ? '【題組】' + q.cx + ' ' : '') + q.st, ...q.o, q.at, r.w, r.lw || '', r.note || '']); });
@@ -1199,7 +1230,7 @@ $('#impFile').addEventListener('change', e => {
   rd.onload = () => { importText(rd.result); e.target.value = ''; };
   rd.readAsText(f);
 });
-async function copyBackup() {
+async function copyBackup() { S.settings.lastBk = Date.now(); save(true);
   const txt = JSON.stringify(S);
   try { await navigator.clipboard.writeText(txt); toast('✅ 已複製備份碼，可貼到記事本/LINE 保存'); }
   catch (e) { await ask('自動複製失敗，請手動全選複製下方內容：', [['ok', '完成', 'p']], `<textarea readonly onclick="this.select()">${h(txt)}</textarea>`); }
@@ -1648,6 +1679,7 @@ document.addEventListener('keydown', e => {
       if (k === ' ' || k === 'enter') { e.preventDefault(); ss.flip ? fgrade('k') : flip(); }
       else if (ss.flip && idx !== undefined && idx < 3) fgrade(['f', 'm', 'k'][idx]);
       else if (k === 'arrowleft') jump(ss.idx - 1);
+      else if (k === 'arrowright') jump(ss.idx + 1);
       return;
     }
     if (idx !== undefined) { const perm = ss.perm[id] || L4; answerSession(id, perm[idx]); }
@@ -1757,6 +1789,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   document.readyState === 'complete' ? reg() : window.addEventListener('load', reg);
 }
 applySettings();
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
 applyCV();
 syncExamDate(); setTimeout(fetchExamJson, 1500);
 view = hashView();
